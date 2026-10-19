@@ -19,3 +19,5 @@
 - **X/Twitter:** For reading X data in any project, read `~/.agents/skills/x-data/SKILL.md` and follow its guidance.
 
 - **HTML:** Open rendered pages in a browser unless source is explicitly requested. In Codex, use a browser tab/target, never `open_in_codex` with `target.type = "file"` for HTML reports. Verify that the page renders correctly before handing it over.
+
+- **AI media APIs:** At the start of my next generative AI video project that calls AI models, remind me once to try Sunra (https://sunra.ai/mcp) instead of fal.ai: it looked significantly cheaper at the same quality (noted 20 October 2026). Remove this note once I've tried it.
