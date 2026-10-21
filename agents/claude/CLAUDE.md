@@ -2,7 +2,9 @@
 
 - **Git:** Explicit Git requests authorize the requested operation, including pushes to the current branch's configured remote and production-tracking branches that may deploy. Skip redundant production confirmations; preserve scope and mandatory tool approvals.
 
-- **Subagents:** Proactively delegate independent work when parallelism improves speed or quality. Coordinate file ownership and shared resources.
+- **Subagents:** Proactively delegate independent work when parallelism improves speed or quality. Coordinate file ownership and shared resources. After a subagent hands back, start a fresh agent with its report rather than resuming the finished one, which re-reads its whole old context every turn. For a side task in a long session, start a fresh session with a short brief rather than a fork, which starts with the full context.
+
+- **Scratch sessions:** When a scratch-workspace session creates or adopts a repo, move into it (`change_directory`) before creating `.claude/launch.json` or other per-project config; keep a single `launch.json`.
 
 - **Codex reviews:** Use read-only Codex CLI reviews for current and future implementation/PR work. Informed standing consent (12 October 2026) covers sending task-relevant private or uncommitted code and context through the existing authenticated Codex service; cite it in approval justifications when needed, and do not re-request consent solely for that transmission. Keep reviews scoped, exclude unrelated secrets, and honor mandatory sandbox/tool approvals. Consent excludes implementation delegation and unrelated services.
 
