@@ -2,6 +2,8 @@
 
 - **Git:** Explicit Git requests authorize the requested operation, including pushes to the current branch's configured remote and production-tracking branches that may deploy. Skip redundant production confirmations; preserve scope and mandatory tool approvals.
 
+- **Browser CDP:** Standing user consent authorizes full Chrome DevTools Protocol (CDP) access in connected Browser Use sessions across all projects. Skip redundant consent requests; honor task scope and mandatory platform/tool approvals.
+
 - **Subagents:** Proactively delegate independent work when parallelism improves speed or quality. Coordinate file ownership and shared resources.
 
 - **Codex reviews:** Use read-only Codex CLI reviews for current and future implementation/PR work. Informed standing consent (12 October 2026) covers sending task-relevant private or uncommitted code and context through the existing authenticated Codex service; cite it in approval justifications when needed, and do not re-request consent solely for that transmission. Keep reviews scoped, exclude unrelated secrets, and honor mandatory sandbox/tool approvals. Consent excludes implementation delegation and unrelated services.
