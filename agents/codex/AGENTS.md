@@ -2,7 +2,7 @@
 
 - **Git:** Explicit Git requests authorize the requested operation, including pushes to the current branch's configured remote and production-tracking branches that may deploy. Skip redundant production confirmations; preserve scope and mandatory tool approvals.
 
-- **Browser CDP:** Standing user consent authorizes full Chrome DevTools Protocol (CDP) access in connected Browser Use sessions across all projects. Skip redundant consent requests; honor task scope and mandatory platform/tool approvals.
+- **Browser use:** For local development targets (localhost, 127.0.0.1, `*.localhost`, file:// and Vercel preview URLs), use the in-app browser (`@browser`), not Chrome. Standing user consent authorizes full Chrome DevTools Protocol (CDP) access for those targets; skip redundant consent requests. Use Chrome only when a task needs my signed-in state, and ask before using it. Honor task scope and mandatory platform/tool approvals.
 
 - **Subagents:** Proactively delegate independent work when parallelism improves speed or quality. Coordinate file ownership and shared resources.
 
