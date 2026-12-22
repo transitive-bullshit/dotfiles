@@ -6,7 +6,6 @@
   },
   "codex": {
     "personality": "pragmatic",
-    "service_tier": "default",
     "tui.animations": false,
     "tui.show_tooltips": false,
     "tui.status_line": [

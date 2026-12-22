@@ -97,17 +97,17 @@ class EnvironmentTests(unittest.TestCase):
         self.assertEqual(captured['codex']['personality'], 'app-personality')
         self.cli('apply')
 
-    def test_default_models_stay_local_with_legacy_receipt(self):
+    def test_default_models_and_service_tier_stay_local_with_legacy_receipt(self):
         self.cli('apply')
         codex, claude = self.home / '.codex/config.toml', self.home / '.claude/settings.json'
         receipt = self.home / '.local/state/agent-env/environment.json'
         legacy = json.loads(receipt.read_text())
-        legacy['preferences']['codex']['model'] = 'previously-managed'
+        legacy['preferences']['codex'].update({'model': 'previously-managed', 'service_tier': 'previously-managed'})
         receipt.write_text(json.dumps(legacy))
         managed, settings = codex.read_text(), json.loads(claude.read_text())
         for model in ['first-model', 'second-model']:
             with self.subTest(model=model):
-                codex.write_text(f'model = "{model}"\n' + managed)
+                codex.write_text(f'model = "{model}"\nservice_tier = "{model}-tier"\n' + managed)
                 claude.write_text(json.dumps({**settings, 'model': model}))
                 before = codex.read_text(), claude.read_text()
                 self.cli('doctor')
@@ -115,7 +115,9 @@ class EnvironmentTests(unittest.TestCase):
                 self.assertNotIn(model, (self.repo / 'agents/preferences.json').read_text())
                 self.cli('apply')
                 self.assertEqual((codex.read_text(), claude.read_text()), before)
-                self.assertNotIn('model', json.loads(receipt.read_text())['preferences']['codex'])
+                recorded = json.loads(receipt.read_text())['preferences']['codex']
+                self.assertNotIn('model', recorded)
+                self.assertNotIn('service_tier', recorded)
 
     def test_reasoning_effort_stays_local_with_legacy_receipt(self):
         self.cli('apply')
@@ -144,7 +146,8 @@ class EnvironmentTests(unittest.TestCase):
     def test_local_chat_defaults_cannot_be_added_to_portable_preferences(self):
         path = self.repo / 'agents/preferences.json'
         original = json.loads(path.read_text())
-        for agent, key in [('codex', 'model'), ('codex', 'model_reasoning_effort'), ('claude', 'model')]:
+        for agent, key in [('codex', 'model'), ('codex', 'model_reasoning_effort'),
+                           ('codex', 'service_tier'), ('claude', 'model')]:
             with self.subTest(agent=agent, key=key):
                 values = {**original, agent: {**original[agent], key: 'local-choice'}}
                 path.write_text(json.dumps(values))

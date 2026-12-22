@@ -21,10 +21,10 @@ Changes made through an app's settings UI can be reviewed with `scripts/agent-en
 
 Portable values live in `agents/preferences.json`; `ALLOWED` in `scripts/agent_env.py` defines which fields may be captured and managed:
 
-- Codex: `service_tier`, `personality`, `tui.animations`, `tui.show_tooltips`, `tui.status_line`, `tui.status_line_use_colors`.
+- Codex: `personality`, `tui.animations`, `tui.show_tooltips`, `tui.status_line`, `tui.status_line_use_colors`.
 - Claude: `theme`, `tui`, `switchModelsOnFlag`.
 
-The full live files, `~/.codex/config.toml` and `~/.claude/settings.json`, stay local. Default models for Codex and Claude, and Codex `model_reasoning_effort`, change often and are intentionally excluded from export, apply, and doctor. The cloud profile does not apply desktop preferences.
+The full live files, `~/.codex/config.toml` and `~/.claude/settings.json`, stay local. Default models for Codex and Claude, and Codex `model_reasoning_effort` and `service_tier`, change often and are intentionally excluded from export, apply, and doctor. The cloud profile does not apply desktop preferences.
 
 Installations are recorded under `~/.local/state/agent-env`. To undo an apply, use `scripts/agent-env restore --backup <id>`; later changes block restoration. Use `--target-home <temporary-directory> --skip-tools` for isolated file-layout checks.
 
