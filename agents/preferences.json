@@ -5,7 +5,6 @@
     "tui": "fullscreen"
   },
   "codex": {
-    "model": "gpt-6.1-sol",
     "personality": "pragmatic",
     "service_tier": "default",
     "tui.animations": false,

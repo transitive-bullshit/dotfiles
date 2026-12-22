@@ -44,7 +44,7 @@ class EnvironmentTests(unittest.TestCase):
             directory = self.repo / 'agents' / agent
             directory.mkdir(parents=True)
             (directory / filename).write_text('Shared instructions\n')
-        (self.repo / 'agents/preferences.json').write_text(json.dumps({'codex': {'model': 'repo-model', 'tui.animations': False}, 'claude': {'theme': 'light'}}))
+        (self.repo / 'agents/preferences.json').write_text(json.dumps({'codex': {'personality': 'repo-personality', 'tui.animations': False}, 'claude': {'theme': 'light'}}))
         (self.repo / 'agents/profiles.json').write_text(json.dumps({'mac': {'skills': 'mac', 'agents': ['codex', 'claude']}, 'cloud': {'skills': 'cloud', 'agents': ['codex'], 'settings': False}}))
         self.manifest = {'version': 1, 'skills': {}, 'profiles': {'mac': {'skills': ['alpha', 'beta']}, 'cloud': {'skills': ['alpha']}}}
         for name in ['alpha', 'beta']:
@@ -70,7 +70,7 @@ class EnvironmentTests(unittest.TestCase):
         claude.write_text(json.dumps({'theme': 'dark', 'env': {'LOCAL_TOKEN': 'test-private-value'}, 'permissions': {'allow': ['Read']}}))
         self.cli('apply', '--adopt')
         expected = tomllib.loads(raw)
-        expected['model'] = 'repo-model'
+        expected['personality'] = 'repo-personality'
         expected['tui']['animations'] = False
         self.assertEqual(tomllib.loads(codex.read_text()), expected)
         self.assertIn('# Important comment', codex.read_text())
@@ -87,15 +87,35 @@ class EnvironmentTests(unittest.TestCase):
     def test_app_setting_drift_requires_capture_or_explicit_adoption(self):
         self.cli('apply')
         config = self.home / '.codex/config.toml'
-        config.write_text(config.read_text().replace('repo-model', 'app-model'))
+        config.write_text(config.read_text().replace('repo-personality', 'app-personality'))
         result = self.cli('apply', success=False)
         self.assertIn('changed outside dotfiles', result.stderr)
-        self.assertIn('app-model', config.read_text())
+        self.assertIn('app-personality', config.read_text())
         self.assertIn('Portable setting drift', self.cli('doctor', success=False).stderr)
         self.cli('export-config', '--write')
         captured = json.loads((self.repo / 'agents/preferences.json').read_text())
-        self.assertEqual(captured['codex']['model'], 'app-model')
+        self.assertEqual(captured['codex']['personality'], 'app-personality')
         self.cli('apply')
+
+    def test_default_models_stay_local_with_legacy_receipt(self):
+        self.cli('apply')
+        codex, claude = self.home / '.codex/config.toml', self.home / '.claude/settings.json'
+        receipt = self.home / '.local/state/agent-env/environment.json'
+        legacy = json.loads(receipt.read_text())
+        legacy['preferences']['codex']['model'] = 'previously-managed'
+        receipt.write_text(json.dumps(legacy))
+        managed, settings = codex.read_text(), json.loads(claude.read_text())
+        for model in ['first-model', 'second-model']:
+            with self.subTest(model=model):
+                codex.write_text(f'model = "{model}"\n' + managed)
+                claude.write_text(json.dumps({**settings, 'model': model}))
+                before = codex.read_text(), claude.read_text()
+                self.cli('doctor')
+                self.assertNotIn(model, self.cli('export-config', '--write').stdout)
+                self.assertNotIn(model, (self.repo / 'agents/preferences.json').read_text())
+                self.cli('apply')
+                self.assertEqual((codex.read_text(), claude.read_text()), before)
+                self.assertNotIn('model', json.loads(receipt.read_text())['preferences']['codex'])
 
     def test_reasoning_effort_stays_local_with_legacy_receipt(self):
         self.cli('apply')
@@ -121,13 +141,15 @@ class EnvironmentTests(unittest.TestCase):
                 self.assertEqual(config.read_text(), raw)
                 self.assertNotIn('model_reasoning_effort', json.loads(receipt.read_text())['preferences']['codex'])
 
-    def test_reasoning_effort_cannot_be_added_to_portable_preferences(self):
+    def test_local_chat_defaults_cannot_be_added_to_portable_preferences(self):
         path = self.repo / 'agents/preferences.json'
-        values = json.loads(path.read_text())
-        values['codex']['model_reasoning_effort'] = 'medium'
-        path.write_text(json.dumps(values))
-        self.assertIn('Unsupported portable setting or type: codex.model_reasoning_effort',
-                      self.cli('check', success=False).stderr)
+        original = json.loads(path.read_text())
+        for agent, key in [('codex', 'model'), ('codex', 'model_reasoning_effort'), ('claude', 'model')]:
+            with self.subTest(agent=agent, key=key):
+                values = {**original, agent: {**original[agent], key: 'local-choice'}}
+                path.write_text(json.dumps(values))
+                self.assertIn(f'Unsupported portable setting or type: {agent}.{key}',
+                              self.cli('check', success=False).stderr)
 
     def test_export_never_includes_nonportable_values(self):
         self.cli('apply')
@@ -142,7 +164,7 @@ class EnvironmentTests(unittest.TestCase):
     def test_config_conflict_prevents_link_mutation(self):
         path = self.home / '.codex/config.toml'
         path.parent.mkdir()
-        path.write_text('model = "existing-preference"\n')
+        path.write_text('personality = "existing-preference"\n')
         self.cli('apply', success=False)
         self.assertFalse((self.home / '.agents').exists())
         self.assertFalse((self.home / '.local').exists())
