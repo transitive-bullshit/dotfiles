@@ -1,24 +1,24 @@
 # Codex Cloud
 
-Use the same two repos with the `cloud` profile. It installs core skills and Codex instructions, leaves host-managed agent settings alone, and installs no social/archive runtime or credentials.
-
-Copy this into environment setup:
+For a private environment with the MacBook’s `current` skill selection, add both repositories in environment setup. Paste this into the setup chat.
 
 ```text
-Prepare my agent environment using transitive-bullshit/dotfiles and
-transitive-bullshit/skills at explicit Git revisions. Read their AGENTS.md
-files and dotfiles/docs/cloud.md. Ensure Python 3.11+ is available, then run
-dotfiles/scripts/cloud-setup.sh --skills-repo /actual/path/to/skills.
-Run dotfiles/scripts/agent-env doctor with that skills checkout. Report
-both Git revisions. Verify that the host discovers a selected skill from
-an unrelated application checkout and can read its relative resources.
-Ask me to publish only after those checks pass.
+Use transitive-bullshit/dotfiles and transitive-bullshit/skills in persistent
+checkouts. Read both AGENTS.md files. Verify Git, Bash and Python 3.11+.
+Check that skills HEAD matches dotfiles/agents/skills-revision and report
+any mismatch before proceeding. Run these with the actual checkout paths.
+
+dotfiles/scripts/cloud-bootstrap.sh --skills-repo /path/to/skills --dry-run
+dotfiles/scripts/cloud-bootstrap.sh --skills-repo /path/to/skills
+~/.local/bin/agent-env doctor
+
+Verify ~/.codex/AGENTS.md and a relative resource under ~/.agents/skills.
+Report both revisions, missing commands and any discovery limitations.
+Keep credentials, archives and application state out of the snapshot.
 ```
 
-Publication and discovery are platform checks, not things a successful linker proves. The user-level layout is verified locally; acceptance in the current Cloud host still needs a real environment probe.
+The bootstrap installs the `cloud-current` profile. It links Codex instructions, skills and the CLI, preserving host settings. Only missing commands declared in skills.json produce skill-specific warnings. Provision those tools and authentication separately. For only core skills, use `scripts/cloud-setup.sh` instead.
 
-After publishing, start a fresh task and verify the skill appears in the host's supplied skill list, invoke it, and read a referenced resource. Test a content edit separately from an added/removed skill. For example, `tdd` provides several relative Markdown references; inspect one through its installed skill path.
+Choose **Save for future chats** in setup. Start a fresh chat in the saved environment and check that Codex lists the skills, follows the instructions and can read a skill’s relative resources. Successful filesystem checks alone do not establish host discovery.
 
-Prefer promoting recorded revisions and republishing the environment until refresh behavior is demonstrated. A selected repository may refresh behind stable links, but membership changes still need `apply`. Existing tasks retain their own saved state; repository refresh does not rerun install/start commands. [Cloud lifecycle](https://learn.chatgpt.com/docs/environments/cloud-environments#reuse-and-update-saved-state)
-
-If the cloud host does not discover user-level skills or instructions, report that limitation. Do not silently populate application repositories with copies. No cloud publication API or automatic startup hook is assumed here.
+For updates, review both checkouts, rerun the bootstrap and republish. Existing tasks need their own install. [Cloud lifecycle](https://learn.chatgpt.com/docs/environments/cloud-environments#reuse-and-update-saved-state)

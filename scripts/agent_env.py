@@ -200,7 +200,16 @@ def check(lib, skills_repo):
 
 
 def diagnose(lib, skills_repo, home, name, profile, skip_tools=False):
-    problems = lib.doctor(skills_repo, home, profile['skills'], profile['agents'], environment_links(profile), not skip_tools)
+    optional = profile.get('optionalSkillTools', False)
+    problems = lib.doctor(skills_repo, home, profile['skills'], profile['agents'], environment_links(profile),
+                          check_tools=not (skip_tools or optional))
+    if optional and not skip_tools:
+        catalog = lib.load_catalog(skills_repo)
+        tools = {tool for key in lib.select(catalog, profile['skills'])
+                 for tool in catalog['skills'][key].get('requires', [])}
+        missing = sorted(tool for tool in tools if not shutil.which(tool))
+        if missing:
+            print('Unavailable optional skill commands: ' + ', '.join(missing), file=sys.stderr)
     desired = preferences()
     for agent in profile['agents'] if profile.get('settings', True) else []:
         if (home / CONFIGS[agent]).is_symlink():
@@ -280,7 +289,7 @@ def main():
     parser.add_argument('command', choices=['apply', 'doctor', 'check', 'pull', 'export-config', 'restore'])
     parser.add_argument('--skills-repo', type=Path, help='Defaults to the installed checkout, or ../skills')
     parser.add_argument('--target-home', type=Path, default=Path.home(), help='Isolated test target; HOME is never changed')
-    parser.add_argument('--profile', help='mac, cloud, or current; defaults to the installed profile or mac')
+    parser.add_argument('--profile', help='mac, cloud, cloud-current, or current; defaults to the installed profile or mac')
     parser.add_argument('--adopt', action='store_true', help='Back up unmanaged targets/settings before first adoption')
     parser.add_argument('--dry-run', action='store_true')
     parser.add_argument('--skip-tools', action='store_true', help='Check files only; useful for isolated tests')

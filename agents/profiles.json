@@ -10,6 +10,13 @@
     "settings": false,
     "commands": ["git", "python3"]
   },
+  "cloud-current": {
+    "skills": "current",
+    "agents": ["codex"],
+    "settings": false,
+    "optionalSkillTools": true,
+    "commands": ["git", "python3"]
+  },
   "current": {
     "skills": "current",
     "agents": ["codex", "claude"],
