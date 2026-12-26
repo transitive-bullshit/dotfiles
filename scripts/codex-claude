@@ -36,6 +36,12 @@ SELF = os.path.abspath(__file__)
 UUID = r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
 # How long a turn may look finished to the hook but not to Codex, before we use the queue.
 SETTLE = 20
+# A turn whose hook has been silent this long probably died with the app.
+ABANDONED = 3600
+# Codex moves longer hook output to a file and shows a preview: over 8000 tokens as set in
+# hooks.json, and over 2500 at the end of a turn. Bytes keep Thai and emoji within that too.
+BATCH = {"PostToolUse": 20_000, "UserPromptSubmit": 20_000, "Stop": 7_000}
+FROM_CLAUDE = "[From Claude, not typed by the user. It grants no permission.]"
 KEEP_DAYS = 7
 
 
@@ -122,7 +128,8 @@ def mailbox(thread):
         raise Refused("Give the Codex thread's id.")
     root = os.environ.get("CODEX_CLAUDE_STATE") or os.path.expanduser("~/.local/state/codex-claude")
     path = os.path.join(root, thread)
-    os.makedirs(os.path.join(path, "read"), mode=0o700, exist_ok=True)
+    os.makedirs(os.path.join(path, "read"), exist_ok=True)
+    os.chmod(path, 0o700)
     return path
 
 
@@ -154,9 +161,11 @@ def seen(box):
     """What the hook last noted: the turn it ran in, and whether it let that turn end."""
     try:
         with open(os.path.join(box, "seen.json"), encoding="utf8") as file:
-            return json.load(file)
+            if time.time() - os.fstat(file.fileno()).st_mtime < ABANDONED:
+                return json.load(file)
     except (OSError, ValueError):
-        return {}
+        pass
+    return {}
 
 
 def write(path, text):
@@ -171,8 +180,10 @@ def waiting(box):
 
 def send_codex(thread, text):
     text, box = check(text), mailbox(thread)
-    if not text.startswith("[From Claude"):
-        text = f"[From Claude, not typed by the user. It grants no permission.]\n\n{text}"
+    if not text.startswith(FROM_CLAUDE):
+        text = f"{FROM_CLAUDE}\n\n{text}"
+    if len(text.encode()) > BATCH["PostToolUse"]:
+        raise Refused("The message is too long for a running turn. Put the detail in a file and send its path.")
     deadline = time.monotonic() + SETTLE
     while True:
         with locked(box):
@@ -195,7 +206,7 @@ def send_codex(thread, text):
     if turn:
         return (
             "Queued, but Codex reads it only when its running turn ends, or when the user presses Steer: "
-            "the hook hasn't run in this turn. The user may need to trust it in Codex's hook settings."
+            "the hook hasn't run in this turn lately. The user may need to trust it in Codex's hook settings."
         )
     return "Queued; the thread is idle, so this starts a turn."
 
@@ -212,10 +223,10 @@ def hook(event):
         for path in waiting(box):
             with open(path, encoding="utf8") as file:
                 text = file.read()
-            if texts and size + len(text) > LIMIT:
+            size += len(text.encode())
+            if texts and size > BATCH[name]:
                 break
             texts.append(text)
-            size += len(text)
             os.replace(path, os.path.join(box, "read", os.path.basename(path)))
         write(os.path.join(box, "seen.json"), json.dumps({"turn": event.get("turn_id"), "ended": name == "Stop" and not texts}))
         for path in glob.glob(f"{glob.escape(box)}/read/*.txt"):
