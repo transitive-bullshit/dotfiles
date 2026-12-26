@@ -1,6 +1,7 @@
 export PATH="/usr/local/sbin:$PATH";
 export PATH="/opt/homebrew/bin:$PATH";
 export PATH="/opt/homebrew/sbin:$PATH"
+export PATH="$HOME/.blood/bin:$PATH";
 export PATH="$HOME/dev/bin:$HOME/bin:$PATH";
 export PATH="$PATH:$HOME/.cargo/bin";
 export PATH="$PATH:$HOME/.local/bin";
