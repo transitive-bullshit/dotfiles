@@ -13,6 +13,8 @@ Clone this repo and [skills](https://github.com/transitive-bullshit/skills) besi
 
 The installer links `agent-env` into `~/.local/bin`; the shell setup adds that directory to PATH.
 
+Optional, for messages between Codex threads and Claude Code sessions on one Mac: `codex mcp add claude -- "$(command -v python3)" "$PWD/scripts/codex-claude" mcp`, copy `agents/codex/hooks.json` to `~/.codex/` (merge it if you have one; it assumes Homebrew Python and this checkout in `~/dev/modules`), restart Codex and trust the hooks. Without them, a message waits until the running turn ends. See `scripts/codex-claude` for its commands.
+
 ## Everyday use
 
 Edit linked skills/instructions or `agents/preferences.json`, then commit and push normally. On another machine, run `scripts/agent-env pull`; it preflights both repos, fast-forwards clean branches, updates initialized submodules to their pins, applies the installed profile, and checks it. Agent-only setups do not initialize Vim submodules. Dirty/diverged checkouts require normal Git resolution first. It never commits, stashes, resets, or pushes.
