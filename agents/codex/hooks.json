@@ -1,0 +1,39 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/opt/homebrew/bin/python3 -I \"$HOME/dev/modules/dotfiles/scripts/codex-claude\" hook",
+            "timeout": 10,
+            "additionalContextLimit": 8000
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/opt/homebrew/bin/python3 -I \"$HOME/dev/modules/dotfiles/scripts/codex-claude\" hook",
+            "timeout": 10,
+            "additionalContextLimit": 8000
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/opt/homebrew/bin/python3 -I \"$HOME/dev/modules/dotfiles/scripts/codex-claude\" hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
