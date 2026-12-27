@@ -2,6 +2,8 @@
 
 - **Git:** Explicit Git requests authorize the requested operation, including pushes to the current branch's configured remote and production-tracking branches that may deploy. Skip redundant production confirmations; preserve scope and mandatory tool approvals.
 
+- **Local development:** Prefer the built-in browser preview for `localhost`, `*.localhost`, `127.0.0.1` and `[::1]` over HTTP or HTTPS on any port. For Portless, use the printed URL. In-scope local browser debugging, including full Chrome DevTools Protocol (CDP) access, is preapproved. Skip redundant consent requests and honor mandatory tool approvals.
+
 - **Subagents:** Proactively delegate independent work when parallelism improves speed or quality. Coordinate file ownership and shared resources. After a subagent hands back, start a fresh agent with its report rather than resuming the finished one, which re-reads its whole old context every turn. For a side task in a long session, start a fresh session with a short brief rather than a fork, which starts with the full context.
 
 - **Scratch sessions:** When a scratch-workspace session creates or adopts a repo, move into it (`change_directory`) before creating `.claude/launch.json` or other per-project config; keep a single `launch.json`.

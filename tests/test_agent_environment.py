@@ -9,6 +9,7 @@ import sys
 import tempfile
 import tomllib
 import unittest
+from unittest import mock
 
 REPO = Path(__file__).resolve().parents[1]
 SKILLS = Path(os.environ.get('AGENT_SKILLS_REPO', str(REPO.parent / 'skills'))).resolve()
@@ -45,7 +46,10 @@ class EnvironmentTests(unittest.TestCase):
             directory.mkdir(parents=True)
             (directory / filename).write_text('Shared instructions\n')
         (self.repo / 'agents/preferences.json').write_text(json.dumps({'codex': {'personality': 'repo-personality', 'tui.animations': False}, 'claude': {'theme': 'light'}}))
-        (self.repo / 'agents/profiles.json').write_text(json.dumps({'mac': {'skills': 'mac', 'agents': ['codex', 'claude']}, 'cloud': {'skills': 'cloud', 'agents': ['codex'], 'settings': False}}))
+        (self.repo / 'agents/profiles.json').write_text(json.dumps({
+            'mac': {'skills': 'mac', 'agents': ['codex', 'claude'], 'localBrowserCdp': True},
+            'cloud': {'skills': 'cloud', 'agents': ['codex'], 'settings': False},
+        }))
         self.manifest = {'version': 1, 'skills': {}, 'profiles': {'mac': {'skills': ['alpha', 'beta']}, 'cloud': {'skills': ['alpha']}}}
         for name in ['alpha', 'beta']:
             directory = self.skills / 'skills' / name
@@ -176,9 +180,119 @@ class EnvironmentTests(unittest.TestCase):
         self.cli('apply', '--profile', 'cloud')
         self.assertTrue((self.home / '.codex/AGENTS.md').is_symlink())
         self.assertFalse((self.home / '.codex/config.toml').exists())
+        self.assertFalse((self.home / '.codex/browser').exists())
         self.assertFalse((self.home / '.claude').exists())
         self.assertFalse((self.home / '.agents/skills/beta').exists())
         self.cli('doctor')
+
+    def test_fresh_browser_grants_are_local_only(self):
+        profiles = json.loads((REPO / 'agents/profiles.json').read_text())
+        self.assertEqual({name for name, p in profiles.items() if p.get('localBrowserCdp')}, {'mac', 'current'})
+        browser = self.home / '.codex/browser/config.toml'
+        self.assertIn('write: .codex/browser/config.toml', self.cli('apply', '--dry-run').stdout)
+        self.assertFalse(browser.exists())
+        self.cli('apply')
+        expected = {f'{scheme}://{host}' for scheme in ('http', 'https')
+                    for host in ('**.localhost', 'localhost:*', '*.localhost:*',
+                                 '127.0.0.1', '127.0.0.1:*', '[::1]', '[::1]:*')}
+        config = tomllib.loads(browser.read_text())
+        self.assertEqual(set(config), {'full_cdp_access_enabled', 'full_cdp'})
+        self.assertIs(config['full_cdp_access_enabled'], True)
+        self.assertEqual(set(config['full_cdp']), {'allowed'})
+        self.assertCountEqual(config['full_cdp']['allowed'], expected)
+        self.assertNotIn('localhost', (self.home / '.codex/config.toml').read_text())
+        self.assertIn('Already applied', self.cli('apply').stdout)
+
+    def test_browser_merge_is_private_and_restorable(self):
+        browser = self.home / '.codex/browser/config.toml'
+        browser.parent.mkdir(parents=True)
+        raw = ('# keep this\napproval_mode = "always_ask"\n[full_cdp]\n'
+               'allowed = [\n "https://private.test",\n "http://localhost:*",\n]\n'
+               'denied = ["http://localhost:9000"]\n[uploads]\nallowed = ["https://private.test"]\n')
+        browser.write_text(raw)
+        backup = self.cli('apply').stdout.split('Backup: ')[1].splitlines()[0]
+        after = tomllib.loads(browser.read_text())
+        self.assertIn('# keep this', browser.read_text())
+        self.assertEqual(after['approval_mode'], 'always_ask')
+        self.assertEqual(after['full_cdp']['denied'], ['http://localhost:9000'])
+        self.assertEqual(after['uploads']['allowed'], ['https://private.test'])
+        self.assertIn('https://private.test', after['full_cdp']['allowed'])
+        self.assertEqual(after['full_cdp']['allowed'].count('http://localhost:*'), 1)
+        self.assertNotIn('private.test', (self.home / '.local/state/agent-env/environment.json').read_text())
+        self.assertNotIn('private.test', self.cli('export-config', '--write').stdout)
+        self.assertNotIn('private.test', (self.repo / 'agents/preferences.json').read_text())
+        self.cli('restore', '--backup', backup)
+        self.assertEqual(browser.read_text(), raw)
+
+    def test_browser_changes_need_explicit_adoption(self):
+        browser = self.home / '.codex/browser/config.toml'
+        browser.parent.mkdir(parents=True)
+        browser.write_text('full_cdp_access_enabled = false\n')
+        self.assertIn('--adopt', self.cli('apply', success=False).stderr)
+        self.assertFalse((self.home / '.agents').exists())
+        self.cli('apply', '--adopt')
+        edited = browser.read_text().replace('https://localhost:*', 'https://local.test')
+        browser.write_text(edited)
+        self.assertIn('missing local grants', self.cli('doctor', success=False).stderr)
+        self.assertIn('--adopt', self.cli('apply', success=False).stderr)
+        self.assertEqual(browser.read_text(), edited)
+        self.cli('apply', '--adopt')
+        self.assertIn('https://local.test', browser.read_text())
+        self.cli('doctor')
+
+    def test_unexpected_browser_layout_aborts_before_writes(self):
+        browser = self.home / '.codex/browser/config.toml'
+        browser.parent.mkdir(parents=True)
+        browser.write_text('[full_cdp]\nallowed = "unexpected"\n')
+        self.assertIn('list of origins', self.cli('apply', '--adopt', success=False).stderr)
+        self.assertFalse((self.home / '.agents').exists())
+
+    def test_browser_merge_preserves_dotted_and_inline_permissions(self):
+        module = load_module(self.repo / 'scripts/agent_env.py')
+        for raw in ('full_cdp.denied = ["https://deny.test"]',
+                    'full_cdp.allowed = []',
+                    'full_cdp = { allowed = ["https://private.test"], denied = [] }',
+                    'full_cdp = { denied = ["https://deny.test"] }',
+                    '[full_cdp]',
+                    '[uploads]\nallowed = []\n[full_cdp]\nallowed = [ # retained\n "https://private.test"\n]'):
+            with self.subTest(raw=raw):
+                expected = tomllib.loads(raw)
+                expected['full_cdp_access_enabled'] = True
+                expected['full_cdp'].setdefault('allowed', [])[:0] = module.LOCAL_CDP_ORIGINS
+                result = module.patch_browser_toml(raw, module.LOCAL_CDP_ORIGINS)
+                self.assertEqual(tomllib.loads(result), expected)
+                if '# retained' in raw:
+                    self.assertIn('# retained', result)
+
+    def test_removed_switch_and_grants_stay_revoked_across_profiles(self):
+        self.cli('apply')
+        browser = self.home / '.codex/browser/config.toml'
+        original = browser.read_text()
+        for edited in (original.replace('full_cdp_access_enabled = true', ''),
+                       original.replace('http://localhost:*', 'http://localhost:9876')):
+            browser.write_text(edited)
+            self.cli('apply', '--profile', 'cloud')
+            self.cli('doctor')
+            self.assertIn('--adopt', self.cli('apply', '--profile', 'mac', success=False).stderr)
+            self.assertEqual(browser.read_text(), edited)
+            self.cli('apply', '--profile', 'mac', '--adopt')
+
+    def test_concurrent_browser_save_aborts_preflight(self):
+        module = load_module(self.repo / 'scripts/agent_env.py')
+        lib = module.engine(self.skills)
+        browser = self.home / '.codex/browser/config.toml'
+        browser.parent.mkdir(parents=True)
+        write_plan = lib.write_plan
+
+        def save_before_plan(home, relative, *args, **kwargs):
+            if relative == module.BROWSER_CONFIG:
+                browser.write_text('[full_cdp]\ndenied = ["https://deny.test"]\n')
+            return write_plan(home, relative, *args, **kwargs)
+
+        with mock.patch.object(lib, 'write_plan', save_before_plan):
+            with self.assertRaisesRegex(lib.Conflict, 'changed during preflight'):
+                module.settings_plan(lib, self.home, module.profiles()['mac'], {}, False)
+        self.assertIn('deny.test', browser.read_text())
 
     def test_multiline_toml_and_unmanaged_tables_survive(self):
         module = load_module(self.repo / 'scripts/agent_env.py')

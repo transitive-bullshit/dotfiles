@@ -13,6 +13,12 @@ Clone this repo and [skills](https://github.com/transitive-bullshit/skills) besi
 
 The installer links `agent-env` into `~/.local/bin`; the shell setup adds that directory to PATH.
 
+The `mac` and `current` profiles enable full CDP in Codex Browser Use. They add HTTP and HTTPS grants for `localhost`, `*.localhost` (including Portless), `127.0.0.1` and `[::1]` on any port to `~/.codex/browser/config.toml`. This covers every service on those hosts. Browser Use handles port globs in saved grants. The main Codex policy file rejects them.
+
+Existing grants and denials stay local and denials still take precedence. `agent-env doctor` checks the CDP switch and the local entries. If you disabled CDP or removed a managed grant, review `agent-env apply --adopt --dry-run` before restoring it with `--adopt`. Cloud profiles skip browser settings and `export-config` never exports site permissions.
+
+The Mac profiles also link the `reverse-engineer-anything` skill for Codex and Claude. Provision REA's optional MCP server and native engines separately on each machine.
+
 Optional, for messages between Codex threads and Claude Code sessions on one Mac: `codex mcp add claude -- "$(command -v python3)" "$PWD/scripts/codex-claude" mcp`, copy `agents/codex/hooks.json` to `~/.codex/` (merge it if you have one; it assumes Homebrew Python and this checkout in `~/dev/modules`), restart Codex and trust the hooks. Without them, a message waits until the running turn ends. See `scripts/codex-claude` for its commands.
 
 ## Everyday use
