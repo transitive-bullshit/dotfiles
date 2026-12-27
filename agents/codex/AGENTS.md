@@ -2,7 +2,7 @@
 
 - **Git:** Explicit Git requests authorize the requested operation, including pushes to the current branch's configured remote and production-tracking branches that may deploy. Skip redundant production confirmations; preserve scope and mandatory tool approvals.
 
-- **Browser use:** For local development targets (localhost, 127.0.0.1, `*.localhost`, file:// and Vercel preview URLs), use the in-app browser (`@browser`), not Chrome. Standing user consent authorizes full Chrome DevTools Protocol (CDP) access for those targets; skip redundant consent requests. Use Chrome only when a task needs my signed-in state. When I explicitly provide a link to debug, inspect it read-only in signed-in Chrome as needed without asking again. Otherwise ask before using Chrome. Honor task scope and mandatory platform/tool approvals.
+- **Browser use:** Use the in-app browser (`@browser`) for local development on `localhost`, `*.localhost`, `127.0.0.1` and `[::1]` over HTTP or HTTPS on any port, as well as `file://` and Vercel previews. For Portless, use the printed URL. Full Chrome DevTools Protocol (CDP) access is preapproved for these targets. Skip redundant consent requests. Use Chrome only when a task needs my signed-in state. When I explicitly provide a link to debug, inspect it read-only in signed-in Chrome as needed without asking again. Otherwise ask before using Chrome. Honor task scope and mandatory platform/tool approvals.
 
 - **Subagents:** Proactively delegate independent work when parallelism improves speed or quality. Coordinate file ownership and shared resources.
 

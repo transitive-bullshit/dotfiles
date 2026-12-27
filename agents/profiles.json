@@ -1,6 +1,7 @@
 {
   "mac": {
     "skills": "mac",
+    "localBrowserCdp": true,
     "agents": ["codex", "claude"],
     "commands": ["git", "python3", "node", "codex", "claude"]
   },
@@ -19,6 +20,7 @@
   },
   "current": {
     "skills": "current",
+    "localBrowserCdp": true,
     "agents": ["codex", "claude"],
     "commands": ["git", "python3", "node", "codex", "claude"]
   }

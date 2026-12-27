@@ -19,6 +19,15 @@ import tomllib
 REPO = Path(__file__).resolve().parents[1]
 PREFERENCES = REPO / 'agents/preferences.json'
 CONFIGS = {'codex': '.codex/config.toml', 'claude': '.claude/settings.json'}
+BROWSER_CONFIG = '.codex/browser/config.toml'
+# Browser Use stores grants separately from config.toml policy. Default ports are
+# normalized away. With :* the glob matcher needs separate apex and subdomain rules.
+LOCAL_CDP_ORIGINS = [
+    f'{scheme}://{host}'
+    for scheme in ('http', 'https')
+    for host in ('**.localhost', 'localhost:*', '*.localhost:*',
+                 '127.0.0.1', '127.0.0.1:*', '[::1]', '[::1]:*')
+]
 # Default models, reasoning effort, and service tier change with context, so they stay local.
 ALLOWED = {
     'codex': {'personality': str, 'tui.animations': bool, 'tui.show_tooltips': bool,
@@ -133,6 +142,57 @@ def patch_toml(raw, changes):
     return rendered
 
 
+def browser_settings(lib, home):
+    path = lib.safe_target(home, BROWSER_CONFIG)
+    if path.is_symlink():
+        raise lib.Conflict(f'Browser settings must be a local file: {path}')
+    raw = path.read_text() if path.exists() else ''
+    config = tomllib.loads(raw)
+    enabled = config.get('full_cdp_access_enabled')
+    cdp = config.get('full_cdp', {})
+    if not isinstance(cdp, dict) or (enabled is not None and not isinstance(enabled, bool)):
+        raise lib.Conflict(f'Unexpected full CDP settings in {path}')
+    for field in ('allowed', 'denied'):
+        entries = cdp.get(field, [])
+        if not isinstance(entries, list) or not all(isinstance(entry, str) for entry in entries):
+            raise lib.Conflict(f'Expected a list of origins in {path} full_cdp.{field}')
+    allowed = cdp.get('allowed', [])
+    missing = [origin for origin in LOCAL_CDP_ORIGINS if origin not in allowed]
+    return raw, enabled, missing
+
+
+def patch_browser_toml(raw, missing):
+    raw = patch_toml(raw, {'full_cdp_access_enabled': True})
+    if not missing:
+        return raw
+    # Insert only the new grants, preserving comments and other site permissions.
+    # Validate each possible edit against the full parsed document, since other
+    # tables (and strings) can also contain an 'allowed' assignment.
+    expected = tomllib.loads(raw)
+    if 'full_cdp' not in expected:
+        return patch_toml(raw, {'full_cdp.allowed': missing})
+    cdp = expected['full_cdp']
+    grants = json.dumps(missing)
+    if 'allowed' in cdp:
+        edits = [(r"""(?:\ballowed|"allowed"|'allowed')\s*=\s*\[""",
+                  grants[1:-1] + (', ' if cdp['allowed'] else ''))]
+    else:
+        key = r"""(?:full_cdp|"full_cdp"|'full_cdp')"""
+        edits = [(r'\A', f'full_cdp.allowed = {grants}\n'),
+                 (rf'^[ \t]*\[\s*{key}\s*\][^\n]*(?:\n|$)', f'\nallowed = {grants}\n'),
+                 (rf'^[ \t]*{key}\s*=\s*\{{', f' allowed = {grants}' + (',' if cdp else ''))]
+    cdp['allowed'] = missing + cdp.get('allowed', [])
+    for pattern, insertion in edits:
+        for match in re.finditer(pattern, raw, re.M):
+            result = raw[:match.end()] + insertion + raw[match.end():]
+            try:
+                if tomllib.loads(result) == expected:
+                    return result
+            except tomllib.TOMLDecodeError:
+                continue
+    raise ValueError('Cannot safely merge local CDP grants into browser settings')
+
+
 def settings_plan(lib, home, profile, prior, adopt):
     desired = preferences()
     operations, managed = [], {}
@@ -153,6 +213,21 @@ def settings_plan(lib, home, profile, prior, adopt):
             updated = raw if expected == current else lib.json_bytes(expected).decode()
         operations.extend(lib.write_plan(home, CONFIGS[agent], updated.encode(), adopt=adopt))
         managed[agent] = desired_agent
+    previous = prior.get('preferences', {}).get('localBrowserCdp', [])
+    if profile.get('localBrowserCdp'):
+        before = lib.fingerprint(lib.safe_target(home, BROWSER_CONFIG))
+        raw, enabled, missing = browser_settings(lib, home)
+        revoked = previous and (not enabled or set(previous).intersection(missing))
+        if not adopt and (enabled is False or revoked):
+            raise lib.Conflict('Browser CDP disabled or local grants removed. Use --adopt to back up and reapply.')
+        writes = lib.write_plan(home, BROWSER_CONFIG, patch_browser_toml(raw, missing).encode())
+        if writes and writes[0]['before'] != before:
+            raise lib.Conflict('Browser settings changed during preflight. Retry apply.')
+        operations.extend(writes)
+        # Only the portable subset belongs in the receipt. Never export saved sites.
+        managed['localBrowserCdp'] = LOCAL_CDP_ORIGINS
+    elif previous:
+        managed['localBrowserCdp'] = previous
     return operations, managed
 
 
@@ -163,6 +238,9 @@ def profiles():
             raise ValueError(f'{name}: agents must contain codex and/or claude')
         if not isinstance(profile.get('skills'), str):
             raise ValueError(f'{name}: skill profile is required')
+        cdp = profile.get('localBrowserCdp', False)
+        if not isinstance(cdp, bool) or (cdp and ('codex' not in profile['agents'] or not profile.get('settings', True))):
+            raise ValueError(f'{name}: localBrowserCdp requires Codex desktop settings')
     return value
 
 
@@ -218,6 +296,10 @@ def diagnose(lib, skills_repo, home, name, profile, skip_tools=False):
         for key, value in desired.get(agent, {}).items():
             if get(current, key) != value:
                 problems.append(f'Portable setting drift: {agent}.{key}; export-config or apply')
+    if profile.get('localBrowserCdp'):
+        _, enabled, missing = browser_settings(lib, home)
+        if not enabled or missing:
+            problems.append('Browser CDP disabled or missing local grants. Review browser settings and run apply.')
     state = lib.read_json(lib.safe_target(home, lib.STATE / 'environment.json'), {})
     if state.get('profile') != name or state.get('dotfiles') != str(REPO) or state.get('skills') != str(skills_repo):
         problems.append('Environment receipt differs from the selected profile/checkouts; run apply')
