@@ -366,9 +366,58 @@ def pull(repositories, dry_run=False):
             git(repo, 'submodule', 'update', '--recursive', capture=False)
 
 
+def paint(text, color):
+    if not text.strip() or not sys.stdout.isatty() or os.environ.get('NO_COLOR') or os.environ.get('TERM') == 'dumb':
+        return text
+    return f'\033[{dict(red=31, green=32)[color]}m{text}\033[m'
+
+
+def paint_change(line):
+    """Color a porcelain status line like Git: staged green; unstaged, untracked, and unmerged red."""
+    code, path = line[:2], line[2:]
+    if code == '??' or 'U' in code or code in ('AA', 'DD'):
+        return paint(code, 'red') + path
+    return paint(code[0], 'green') + paint(code[1], 'red') + path
+
+
+def paint_branch(line):
+    # Anchor to the trailing counts, since a branch name may contain "ahead" or "behind".
+    match = re.search(r' \[(?:ahead \d+)?(?:, )?(?:behind \d+)?\]$', line)
+    if not match:
+        return line
+    counts = re.sub(r'ahead \d+', lambda count: paint(count[0], 'green'), match[0])
+    return line[:match.start()] + re.sub(r'behind \d+', lambda count: paint(count[0], 'red'), counts)
+
+
+def status(lib, skills_repo, home, name, profile):
+    """Like git status, report local state without fetching; pending changes are not errors."""
+    clean = True
+    for label, repo in (('Dotfiles', REPO), ('Skills', skills_repo)):
+        branch, *changes = git(repo, '--no-optional-locks', 'status', '--porcelain', '--branch').splitlines()
+        print(f'{label}: {paint_branch(branch.removeprefix("## "))}')
+        for change in changes:
+            print(f'  {paint_change(change)}')
+        clean = clean and not changes
+    print(f'Profile: {name}')
+    try:
+        operations, _ = planned(lib, skills_repo, home, name, profile)
+    except lib.Conflict as error:
+        heading, color, pending = 'Conflicts blocking apply:', 'red', str(error).splitlines()
+    else:
+        # Receipts record revisions, so they change after every commit even when nothing else does.
+        heading, color = 'Changes to apply (use "agent-env apply"):', 'green'
+        pending = lib.describe([op for op in operations if not Path(op['path']).is_relative_to(lib.STATE)])
+    if pending:
+        print(f'\n{heading}')
+        for line in pending:
+            print(f'  {paint(line, color)}')
+    elif clean:
+        print('\nNothing to commit or apply')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command', choices=['apply', 'doctor', 'check', 'pull', 'export-config', 'restore'])
+    parser.add_argument('command', choices=['apply', 'status', 'doctor', 'check', 'pull', 'export-config', 'restore'])
     parser.add_argument('--skills-repo', type=Path, help='Defaults to the installed checkout, or ../skills')
     parser.add_argument('--target-home', type=Path, default=Path.home(), help='Isolated test target; HOME is never changed')
     parser.add_argument('--profile', help='mac, cloud, cloud-current, or current; defaults to the installed profile or mac')
@@ -395,6 +444,8 @@ def main():
         print(('Would restore ' if args.dry_run else 'Restored ') + args.backup)
     elif args.command == 'export-config':
         export_settings(home, args.write and not args.dry_run)
+    elif args.command == 'status':
+        status(lib, skills_repo, home, name, profile)
     elif args.command == 'doctor':
         diagnose(lib, skills_repo, home, name, profile, args.skip_tools)
     elif args.command == 'pull':

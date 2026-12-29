@@ -101,6 +101,49 @@ class EnvironmentTests(unittest.TestCase):
         self.assertEqual(captured['codex']['personality'], 'app-personality')
         self.cli('apply')
 
+    def test_status_reports_pending_work_without_failing_or_writing(self):
+        self.assertIn('Error:', self.cli('status', success=False).stderr)  # Not Git checkouts yet
+        for repo in (self.repo, self.skills):
+            (repo / '.gitignore').write_text('__pycache__/\n')
+            git(repo, 'init', '--initial-branch=main')
+            git(repo, 'add', '.')
+            git(repo, 'commit', '-m', 'Baseline')
+        self.assertIn('link: .codex/AGENTS.md', self.cli('status').stdout)
+        self.assertEqual(list(self.home.iterdir()), [])
+        self.cli('apply')
+        self.assertIn('Nothing to commit or apply', self.cli('status').stdout)
+
+        (self.skills / 'new.txt').write_text('Local\n')
+        dirty = self.cli('status').stdout
+        self.assertIn('Skills: main\n  ?? new.txt', dirty)
+        self.assertNotIn('Nothing to commit', dirty)
+        git(self.skills, 'add', '.')
+        git(self.skills, 'commit', '-m', 'Local')
+        self.assertIn('Nothing to commit or apply', self.cli('status').stdout)
+
+        config = self.home / '.codex/config.toml'
+        config.write_text(config.read_text().replace('repo-personality', 'app-personality'))
+        conflict = self.cli('status').stdout
+        self.assertIn('Conflicts blocking apply:', conflict)
+        self.assertIn('codex.personality changed outside dotfiles', conflict)
+
+    def test_status_colors_only_capable_terminals(self):
+        module = load_module(self.repo / 'scripts/agent_env.py')
+        red, green = '\033[31m{}\033[m'.format, '\033[32m{}\033[m'.format
+        with mock.patch.object(module.sys, 'stdout') as stdout, mock.patch.dict(os.environ, {'TERM': 'xterm', 'NO_COLOR': ''}):
+            stdout.isatty.return_value = True
+            self.assertEqual(module.paint_change('MM file'), green('M') + red('M') + ' file')
+            self.assertEqual(module.paint_change(' M file'), ' ' + red('M') + ' file')
+            self.assertEqual(module.paint_change('?? file'), red('??') + ' file')
+            self.assertEqual(module.paint_change('UU file'), red('UU') + ' file')
+            self.assertEqual(module.paint_branch('main...origin/main [ahead 1, behind 2]'),
+                             'main...origin/main [' + green('ahead 1') + ', ' + red('behind 2') + ']')
+            for name, value in (('NO_COLOR', '1'), ('TERM', 'dumb')):
+                with mock.patch.dict(os.environ, {name: value}):
+                    self.assertEqual(module.paint_change('MM file'), 'MM file')
+            stdout.isatty.return_value = False
+            self.assertEqual(module.paint_change('MM file'), 'MM file')
+
     def test_default_models_and_service_tier_stay_local_with_legacy_receipt(self):
         self.cli('apply')
         codex, claude = self.home / '.codex/config.toml', self.home / '.claude/settings.json'
