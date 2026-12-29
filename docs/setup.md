@@ -4,6 +4,10 @@ Clone this repo and [skills](https://github.com/transitive-bullshit/skills) besi
 
 `agents/skills-revision` records the skills commit tested by CI. For a reproducible baseline, check out that revision; for everyday editing, use your normal skills branch and the compatible installer. When publishing coordinated changes, push that skills commit before dotfiles.
 
+Install GitHub CLI (`brew install gh`) before linking the dotfiles. On each new machine, run `gh auth login --hostname github.com --git-protocol https --web` once and verify with `gh auth status`. Skip the login if the correct account is already active.
+
+The linked `.gitconfig` routes GitHub and Gist SSH remotes and shortcuts through HTTPS. Git uses the active `gh` account, so agents with access to that login can push without a 1Password SSH prompt. Credentials stay on each machine.
+
 1. Inspect existing checkouts and installed configuration. Preserve local work on every machine; compare it before adopting the Git versions.
 2. Restore Vim's pinned submodules with `git submodule update --init --recursive`. Review `./bootstrap.sh --dry-run`, then run it to link shell/editor files. For conflicts, `--adopt` makes a private backup; it never deletes the original. Open a new shell afterward.
 3. Use `./brew.sh` and `./npm.sh` only when those machine-wide package changes are wanted. `npm.sh` requires `NVM_DIR`. Birdclaw and xurl are optional Homebrew flags; archive data, authentication, and jobs are provisioned separately.
