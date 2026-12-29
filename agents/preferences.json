@@ -2,7 +2,8 @@
   "claude": {
     "switchModelsOnFlag": false,
     "theme": "light",
-    "tui": "fullscreen"
+    "tui": "fullscreen",
+    "crossSessionInbound": "accept"
   },
   "codex": {
     "personality": "pragmatic",

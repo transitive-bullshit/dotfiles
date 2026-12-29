@@ -32,7 +32,7 @@ LOCAL_CDP_ORIGINS = [
 ALLOWED = {
     'codex': {'personality': str, 'tui.animations': bool, 'tui.show_tooltips': bool,
               'tui.status_line': list, 'tui.status_line_use_colors': bool},
-    'claude': {'theme': str, 'tui': str, 'switchModelsOnFlag': bool},
+    'claude': {'theme': str, 'tui': str, 'switchModelsOnFlag': bool, 'crossSessionInbound': str},
 }
 MISSING = object()
 
