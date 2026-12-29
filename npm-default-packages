@@ -4,6 +4,7 @@ tsx
 spoof
 fkill-cli
 commit-emoji
+cf
 
 # ai
 @anthropic-ai/claude-code
